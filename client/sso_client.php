@@ -39,6 +39,8 @@ final class SsoClient
             'recheck_minutes' => 5,     // ako často overiť, či sa používateľ neodhlásil inde (0 = nikdy)
             'start_session'   => true,
             'session_save_path' => null, // napr. __DIR__ . '/data/sessions'
+            'on_login'        => null,  // function(array $ssoUser): ?string – prihlási používateľa v appke, môže vrátiť adresu návratu
+            'on_error'        => null,  // function(string $message): never – vlastná chybová stránka
         ];
         self::$c['auth_url'] = rtrim(self::$c['auth_url'], '/');
         if (self::$c['start_session']) {
@@ -162,8 +164,7 @@ final class SsoClient
 
         $claims = self::decodeJwt($token);
         if (!$claims || ($claims['typ'] ?? '') !== 'id' || ($claims['nonce'] ?? '') !== $state) {
-            http_response_code(400);
-            exit('Prihlásenie sa nepodarilo overiť (neplatný token). Skontroluj client_secret v configu appky.');
+            self::fail('Prihlásenie sa nepodarilo overiť (neplatný token). Skontroluj client_secret v configu appky.');
         }
 
         session_regenerate_id(true);
@@ -176,7 +177,56 @@ final class SsoClient
             'sid'        => (string) $claims['sid'],
             'checked_at' => time(),
         ];
-        self::redirect($pending['ret'] ?: self::$c['cookie_path']);
+        $ret = $pending['ret'] ?: self::$c['cookie_path'];
+        if (is_callable(self::$c['on_login'])) {
+            $ssoUser = $_SESSION['sso_user'];
+            try {
+                $r = (self::$c['on_login'])(array_diff_key($ssoUser, ['checked_at' => 1]));
+            } catch (Throwable $e) {
+                unset($_SESSION['sso_user']);
+                self::fail($e->getMessage());
+            }
+            // appka mohla pri prihlásení vymeniť session (session_regenerate_id) – údaje SSO zachovaj
+            $_SESSION['sso_user'] = $ssoUser;
+            if (is_string($r) && $r !== '') {
+                $ret = self::safeReturn($r) ?: $ret;
+            }
+        }
+        self::redirect($ret);
+    }
+
+    /** Bol používateľ prihlásený cez SSO a je jeho SSO prihlásenie stále platné? (lokálne prihlásenie = true) */
+    public static function stillValid(): bool
+    {
+        if (!isset($_SESSION['sso_user'])) {
+            return true;
+        }
+        return self::user() !== null;
+    }
+
+    /** Prihlásil sa používateľ v tejto session cez SSO? */
+    public static function viaSso(): bool
+    {
+        return isset($_SESSION['sso_user']);
+    }
+
+    public static function config(string $key)
+    {
+        return self::$c[$key] ?? null;
+    }
+
+    private static function fail(string $msg): never
+    {
+        if (is_callable(self::$c['on_error'] ?? null)) {
+            (self::$c['on_error'])($msg);
+        }
+        http_response_code(400);
+        header('Content-Type: text/html; charset=utf-8');
+        echo '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            . '<div style="font-family:system-ui;max-width:32rem;margin:4rem auto;padding:1rem">'
+            . '<h2>Prihlásenie sa nepodarilo</h2><p>' . htmlspecialchars($msg, ENT_QUOTES, 'UTF-8') . '</p>'
+            . '<p><a href="' . htmlspecialchars(self::$c['auth_url'] . '/logout.php', ENT_QUOTES, 'UTF-8') . '">Prihlásiť sa iným účtom</a></p></div>';
+        exit;
     }
 
     /** Odhlási z appky aj zo SSO (všetky appky). */

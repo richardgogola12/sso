@@ -1,0 +1,9 @@
+Options -Indexes
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(lib|migrations|data|backups)(/|$) - [F,L]
+  RewriteRule ^(config\.php|config\.example\.php|bootstrap\.php|version\.json)$ - [F,L]
+</IfModule>
+<FilesMatch "^(config|config\.example|bootstrap)\.php$">
+  Require all denied
+</FilesMatch>

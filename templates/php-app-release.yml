@@ -1,0 +1,35 @@
+# Šablóna pre PHP appky – skopíruj do repa appky ako .github/workflows/release.yml
+# Vydanie:  git tag v1.4.0 && git push origin v1.4.0
+# Appka si ZIP potom stiahne cez AppUpdater (admin → Aktualizácie).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verzia z tagu
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Kontrola syntaxe PHP
+        run: find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
+
+      - name: Zbaliť
+        run: |
+          echo "{\"version\":\"$VERSION\",\"commit\":\"${GITHUB_SHA::7}\"}" > version.json
+          zip -r "${{ github.event.repository.name }}-v$VERSION.zip" . \
+            -x '.git/*' '.github/*' 'config.php' 'backups/*' 'uploads/*' 'data/*' 'android/*' '*.md'
+
+      - name: GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ github.event.repository.name }}-v${{ env.VERSION }}.zip
+          generate_release_notes: true

@@ -1,0 +1,98 @@
+CREATE TABLE IF NOT EXISTS sso_users (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(64) NOT NULL UNIQUE,
+  display_name VARCHAR(120) NULL,
+  email VARCHAR(190) NULL,
+  password_hash VARCHAR(255) NULL,
+  is_admin TINYINT(1) NOT NULL DEFAULT 0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_login_at DATETIME NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS sso_passkeys (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  credential_id VARCHAR(512) NOT NULL,
+  public_key_pem TEXT NOT NULL,
+  sign_count INT UNSIGNED NOT NULL DEFAULT 0,
+  name VARCHAR(100) NOT NULL DEFAULT 'Zariadenie',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_used_at DATETIME NULL,
+  UNIQUE KEY uq_cred (credential_id(255)),
+  KEY idx_user (user_id),
+  CONSTRAINT fk_passkey_user FOREIGN KEY (user_id) REFERENCES sso_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS sso_apps (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  client_id VARCHAR(64) NOT NULL UNIQUE,
+  name VARCHAR(120) NOT NULL,
+  url VARCHAR(255) NULL,
+  secret VARCHAR(128) NOT NULL,
+  redirect_uris TEXT NOT NULL,
+  github_repo VARCHAR(120) NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS sso_user_apps (
+  user_id INT UNSIGNED NOT NULL,
+  app_id INT UNSIGNED NOT NULL,
+  role VARCHAR(32) NOT NULL DEFAULT 'user',
+  PRIMARY KEY (user_id, app_id),
+  CONSTRAINT fk_ua_user FOREIGN KEY (user_id) REFERENCES sso_users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_ua_app FOREIGN KEY (app_id) REFERENCES sso_apps(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS sso_sessions (
+  id CHAR(48) NOT NULL PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  kind VARCHAR(8) NOT NULL DEFAULT 'web',
+  method VARCHAR(16) NOT NULL,
+  device_name VARCHAR(120) NULL,
+  ip VARCHAR(45) NULL,
+  user_agent VARCHAR(255) NULL,
+  created_at DATETIME NOT NULL,
+  last_seen_at DATETIME NOT NULL,
+  expires_at DATETIME NOT NULL,
+  revoked TINYINT(1) NOT NULL DEFAULT 0,
+  KEY idx_user (user_id),
+  CONSTRAINT fk_sess_user FOREIGN KEY (user_id) REFERENCES sso_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS sso_codes (
+  code_hash CHAR(64) NOT NULL PRIMARY KEY,
+  app_id INT UNSIGNED NOT NULL,
+  user_id INT UNSIGNED NOT NULL,
+  web_session_id CHAR(48) NOT NULL,
+  redirect_uri VARCHAR(255) NOT NULL,
+  code_challenge VARCHAR(128) NOT NULL,
+  device_name VARCHAR(120) NULL,
+  expires_at DATETIME NOT NULL,
+  used TINYINT(1) NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS sso_refresh_tokens (
+  token_hash CHAR(64) NOT NULL PRIMARY KEY,
+  app_id INT UNSIGNED NOT NULL,
+  user_id INT UNSIGNED NOT NULL,
+  session_id CHAR(48) NOT NULL,
+  device_name VARCHAR(120) NULL,
+  created_at DATETIME NOT NULL,
+  last_used_at DATETIME NOT NULL,
+  expires_at DATETIME NOT NULL,
+  revoked TINYINT(1) NOT NULL DEFAULT 0,
+  KEY idx_session (session_id),
+  CONSTRAINT fk_rt_user FOREIGN KEY (user_id) REFERENCES sso_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS sso_login_attempts (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  ip VARCHAR(45) NOT NULL,
+  username VARCHAR(100) NULL,
+  success TINYINT(1) NOT NULL,
+  method VARCHAR(16) NOT NULL,
+  created_at DATETIME NOT NULL,
+  KEY idx_ip_time (ip, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

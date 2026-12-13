@@ -1,0 +1,9 @@
+server/auth/config.php
+server/auth/data/
+server/auth/backups/
+*.jks
+*.keystore
+android/.gradle/
+android/**/build/
+android/local.properties
+.idea/

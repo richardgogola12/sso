@@ -1,0 +1,69 @@
+# Šablóna pre Android appky – skopíruj do repa appky ako .github/workflows/android-release.yml
+# Vydanie:  git tag v1.4.0 && git push origin v1.4.0  (rovnaký tag môže vydať aj PHP časť)
+#
+# Potrebné Secrets v repe (Settings → Secrets and variables → Actions):
+#   KEYSTORE_BASE64   – keystore zakódovaný: base64 -w0 release.jks
+#   KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD
+# Všetky verzie appky MUSIA byť podpísané tým istým keystore, inak sa aktualizácia nenainštaluje.
+name: Android release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  ANDROID_DIR: android        # priečinok s Android projektom v repe (zmeň podľa seba, "." = koreň)
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verzia z tagu
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || V="0.0.$GITHUB_RUN_NUMBER"
+          IFS=. read -r MA MI PA <<< "${V%%-*}"
+          echo "APP_VERSION=$V" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=$((MA*10000 + MI*100 + ${PA:-0}))" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Keystore
+        run: |
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        working-directory: ${{ env.ANDROID_DIR }}
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -x ./gradlew ]; then ./gradlew assembleRelease --no-daemon; else gradle assembleRelease --no-daemon; fi
+          APK=$(find . -path '*/build/outputs/apk/release/*.apk' | head -1)
+          cp "$APK" "$GITHUB_WORKSPACE/${{ github.event.repository.name }}-v$APP_VERSION.apk"
+
+      - name: GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ github.event.repository.name }}-v${{ env.APP_VERSION }}.apk
+
+      - name: Artefakt (pri ručnom spustení)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: '*.apk'

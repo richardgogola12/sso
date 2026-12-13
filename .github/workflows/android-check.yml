@@ -1,0 +1,29 @@
+# Overí, že sa Android knižnica ssokit dá skompilovať (pri každej zmene v android/).
+name: Android ssokit
+
+on:
+  push:
+    paths: ['android/**', '.github/workflows/android-check.yml']
+  pull_request:
+    paths: ['android/**']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Build
+        working-directory: android
+        run: gradle :ssokit:assembleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ssokit-aar
+          path: android/ssokit/build/outputs/aar/*.aar

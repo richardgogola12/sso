@@ -1,0 +1,27 @@
+// Do app/build.gradle.kts appky (časť android { ... }) – verzia a podpis z GitHub Actions:
+
+android {
+    defaultConfig {
+        versionName = System.getenv("APP_VERSION") ?: "0.0.0-dev"
+        versionCode = (System.getenv("APP_VERSION_CODE") ?: "1").toInt()
+    }
+    signingConfigs {
+        create("release") {
+            val ks = System.getenv("KEYSTORE_FILE")
+            if (ks != null) {
+                storeFile = file(ks)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (System.getenv("KEYSTORE_FILE") != null) signingConfig = signingConfigs.getByName("release")
+        }
+    }
+}
+
+// settings.gradle.kts:   include(":ssokit")      (priečinok ssokit skopíruj vedľa app/)
+// app/build.gradle.kts:  dependencies { implementation(project(":ssokit")) }

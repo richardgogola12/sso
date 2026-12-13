@@ -1,10 +1,14 @@
-# Vydanie novej verzie SSO servera:  git tag v1.0.1 && git push origin v1.0.1
+# Vydanie novej verzie SSO servera:
+#   a) git tag v1.0.1 && git push origin v1.0.1
+#   b) alebo na GitHube: Releases → Draft a new release → nový tag v1.0.1 → Publish
 # Vytvorí GitHub Release so ZIP-om, ktorý si auth stiahne cez Administrácia → Aktualizácie.
 name: Release
 
 on:
   push:
     tags: ['v*']
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -36,4 +40,5 @@ jobs:
           files: |
             auth-v${{ env.VERSION }}.zip
             sso-client-v${{ env.VERSION }}.zip
+          tag_name: ${{ github.ref_name }}
           generate_release_notes: true
